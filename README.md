@@ -170,5 +170,5 @@ The C4 model of the benchmark system, with the metric collection points M1-M5, i
 The code is released under the MIT License. The messages in `data/sample/emails.csv` are synthetic. `data/sample/emails_eval.csv` is a sample derived from the public dataset named above; follow that dataset's license and attribution terms when reusing it. Cite this project as:
 
 ```text
-Nurdaulet, O. The Effect of Prompt Design on AI-Based Phishing Email Detection. GitHub repository, 2026.
+Nurdaulet, Orazgeldy The Effect of Prompt Design on AI-Based Phishing Email Detection. GitHub repository, 2026.
 ```
