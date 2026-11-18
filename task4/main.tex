@@ -1,0 +1,234 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+
+\begin{document}
+
+\title{Does Structure Help? Prompt Design and Small-Model Phishing Email Detection}
+
+\author{\IEEEauthorblockN{Orazgeldy Nurdaulet}
+\IEEEauthorblockA{NARXOZ University, Almaty, Kazakhstan\\ nurdaulet.orazgeldy@narxoz.kz}}
+
+\maketitle
+\begin{abstract}
+Large language models (LLMs) are increasingly proposed as phishing-email filters, yet their output depends strongly on how the task is phrased. We ask whether a structured prompt, which lists explicit phishing cues, changes the detection quality of a small local model relative to a basic one-sentence prompt. We run a paired, zero-shot experiment with \texttt{llama3.2:3b} served locally, a deterministic decoding setup, and 400 class-balanced emails (200 phishing, 200 legitimate) classified under both prompts. The primary metric is the phishing detection rate (recall); accuracy and the false-positive rate act as guardrails. Proportions are reported with Wilson 95\% confidence intervals and prompts are compared with exact McNemar tests under a Bonferroni correction. Within our experimental envelope, the structured prompt did \emph{not} help: recall fell from 0.660 to 0.530 and accuracy from 0.805 to 0.758, while the false-positive rate fell from 0.050 to 0.015, a difference that is not significant after correction. Median latency was comparable. The results suggest that adding cue lists to a prompt can make a small model more conservative rather than more accurate, and that prompt changes should be validated empirically. We also release a reproducible benchmark pipeline with raw per-request logs.
+\end{abstract}
+
+\begin{IEEEkeywords}
+phishing detection, prompt engineering, large language models, zero-shot classification, McNemar test, reproducibility
+\end{IEEEkeywords}
+
+\section{Introduction}\label{sec:intro}
+Phishing remains a dominant vector for credential theft and fraud, and its tactics evolve continuously~\cite{alkhalil2021}. Recent work shows that LLMs can both write and detect phishing emails with useful accuracy~\cite{heiding2024}. Because LLMs follow natural-language instructions, practitioners can steer them without retraining, and prompting is now a standard way to adapt them~\cite{brown2020,liu2023}. Richer prompts, such as step-by-step reasoning, improve results on some tasks~\cite{wei2022,kojima2022}.
+
+However, prompt performance is known to be fragile: it varies with example selection, label calibration, and even example order~\cite{zhao2021,lu2022}. Moreover, an email classifier processes untrusted text, so prompts must also resist injected instructions~\cite{greshake2023}. \emph{Gap.} It is unclear whether adding a checklist of phishing cues to a zero-shot prompt reliably helps a \emph{small}, locally hosted model, which is attractive for privacy but weaker than frontier models. Few studies report paired comparisons with confidence intervals and raw logs that others can audit. Existing prompt-sensitivity studies target general NLP benchmarks~\cite{lu2022,zhao2021}, while phishing studies emphasise large models~\cite{heiding2024}, so the effect of cue-oriented prompt design on small local models is less well documented.
+
+\emph{Background.} Zero-shot prompting asks the model to perform a task from an instruction alone, whereas few-shot prompting adds worked examples in the context~\cite{brown2020}; a survey organises such methods under the heading ``prompting''~\cite{liu2023}. Adding a reasoning cue can improve multi-step problems~\cite{kojima2022,wei2022}, but classification tasks with a fixed label set respond differently, and calibration problems can dominate~\cite{zhao2021}. For phishing in particular, surveys describe a broad set of cues (sender spoofing, deceptive links, urgency, requests for credentials)~\cite{alkhalil2021}, which is exactly what our structured prompt enumerates.
+
+We study one research question: \emph{does prompt design (basic vs.\ structured) affect accuracy, phishing detection rate, and false-positive rate of an LLM email classifier?} Our contributions are:
+\begin{enumerate}
+  \item a paired, deterministic protocol that compares two prompts on identical emails with interleaved, order-alternating execution;
+  \item a statistical analysis plan fixed before the final run (Wilson intervals, exact McNemar tests, Bonferroni correction);
+  \item an empirical result for \texttt{llama3.2:3b} showing that the structured prompt lowered recall and accuracy;
+  \item an open pipeline that records raw responses, latency, and software state for every request.
+\end{enumerate}
+Section~\ref{sec:intro} (this section) motivates the work, Section~\ref{sec:method} describes the method, Section~\ref{sec:results} the results, and Section~\ref{sec:concl} the limitations and conclusions.
+
+\section{Methodology}\label{sec:method}
+\subsection{Problem formulation}
+Let $x$ be an email text and $y\in\{0,1\}$ its label (1 = phishing). A prompt $p$ and a model $M$ define the classifier of Eq.~\eqref{eq:clf}:
+\begin{equation}
+  \hat{y}_p(x)=g\big(M(s,\,p\oplus x)\big)\in\{0,1,\bot\},\label{eq:clf}
+\end{equation}
+where $s$ is a fixed system prompt, $\oplus$ denotes inserting the email into the template, $g$ parses the model's JSON answer, and $\bot$ marks an invalid answer. We compare $p_{\mathrm{basic}}$ with $p_{\mathrm{struct}}$ (Table~\ref{tab:params}). An invalid answer on a phishing email is counted as a miss. With TP, FN, FP, TN the usual confusion counts over $N$ emails, we use Eqs.~\eqref{eq:rates} and~\eqref{eq:acc}:
+\begin{align}
+  \mathrm{Recall}&=\frac{TP}{TP+FN}, \quad \mathrm{FPR}=\frac{FP}{FP+TN},\label{eq:rates}\\
+  \mathrm{Acc}&=\frac{TP+TN}{N}.\label{eq:acc}
+\end{align}
+Recall is the primary metric; accuracy and FPR are guardrails. Each proportion with $k$ successes out of $n$ gets the Wilson interval~\cite{wilson1927} of Eq.~\eqref{eq:wilson}, with $z=1.96$:
+\begin{equation}
+  \frac{\hat{\pi}+\frac{z^2}{2n}\pm z\sqrt{\frac{\hat{\pi}(1-\hat{\pi})}{n}+\frac{z^2}{4n^2}}}{1+z^2/n}.\label{eq:wilson}
+\end{equation}
+Because both prompts see the same emails, outcomes are paired. Let $b$ be the number of emails correct only under the basic prompt and $c$ those correct only under the structured prompt. The exact McNemar test~\cite{mcnemar1947,dietterich1998} gives
+\begin{equation}
+  p=\min\Big\{1,\;2\sum_{i=0}^{\min(b,c)}\binom{b+c}{i}2^{-(b+c)}\Big\},\label{eq:mcnemar}
+\end{equation}
+multiplied by 3 (Bonferroni) for the three metrics. Holm's step-down procedure~\cite{holm1979} serves as a sensitivity check. Latency medians receive bootstrap confidence intervals~\cite{efron1979}.
+
+\subsection{Data}\label{sec:data}
+We use a public phishing-email dataset with 18\,650 rows. After removing empty texts (18\,634 remain), texts shorter than 20 characters (18\,085), and exact duplicates (17\,508; no text carried both labels), 10\,974 legitimate and 6\,534 phishing emails were available. A class-balanced random sample of 200 per class was drawn with seed 42. The sample median length is 806.5 characters; 98 emails (24.5\%) exceeded 2000 characters and were truncated, so the model sees at most that much text. Balancing fixes chance accuracy at 0.5 and gives equal weight to both error types, but it does not reflect real mailbox prevalence, where phishing is much rarer.
+
+\subsection{System architecture and setup}
+Figure~\ref{fig:arch} shows the pipeline. A preparation script removes empty, very short, duplicate, and conflicting-label texts from a public phishing-email dataset, draws a class-balanced sample (200 per class, seed 42), and truncates texts to 2000 characters. The benchmark sends every email to a local Ollama server under both prompts, one stateless request at a time, and writes one JSON record per request (\emph{M1--M5}: latency, raw answer and label, email length, software state, timestamps). Conditions are interleaved per email and their order alternates, so machine drift does not favour one prompt. Three warm-up requests per condition are stored but excluded from statistics. Table~\ref{tab:params} lists the parameters and Table~\ref{tab:alg} summarises the procedure. Every request is independent (no chat history), the system prompt instructs the model to treat the email as untrusted data, and the output is restricted to a JSON label so that parsing is unambiguous; a regular-expression fallback is used if the JSON is malformed, and otherwise the answer is marked invalid. Prompts, model tag, seed and sample are stored in a configuration file so that the whole experiment can be repeated with two commands.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, node distance=4mm and 5mm,
+  box/.style={draw, rounded corners=1pt, align=center, minimum height=7mm, inner sep=2pt, fill=gray!8},
+  ext/.style={draw, align=center, minimum height=7mm, inner sep=2pt, fill=blue!8},
+  arr/.style={-{Stealth[length=1.6mm]}, thick}]
+  \node[ext] (data) {Public\\dataset};
+  \node[box, right=of data] (prep) {Prepare:\\clean, dedup,\\sample (seed 42)};
+  \node[box, right=of prep] (bench) {Benchmark\\both prompts,\\interleaved};
+  \node[ext, above=of bench] (ollama) {Ollama\\\texttt{llama3.2:3b}};
+  \node[box, below=of bench] (raw) {Raw log (JSONL)\\+ metadata};
+  \node[box, left=of raw] (proc) {Process:\\metrics, CI,\\McNemar};
+  \node[box, left=of proc] (viz) {Figures\\and tables};
+  \draw[arr] (data)--(prep); \draw[arr] (prep)--(bench);
+  \draw[arr] ([xshift=-2mm]bench.north)--([xshift=-2mm]ollama.south);
+  \draw[arr] ([xshift=2mm]ollama.south)--([xshift=2mm]bench.north);
+  \draw[arr] (bench)--(raw); \draw[arr] (raw)--(proc); \draw[arr] (proc)--(viz);
+  \node[above=0mm of raw.north east, anchor=south west, font=\tiny, text=red!60!black, xshift=1mm] {};
+  \node[font=\tiny, text=red!60!black, right=1mm of bench.east, anchor=west, align=left] {M1--M5\\collected};
+\end{tikzpicture}}
+\caption{Architecture of the benchmark pipeline. The benchmark step collects the measurement points M1--M5 for each request.}\label{fig:arch}
+\end{figure}
+
+\begin{table}[t]
+\caption{Experimental parameters.}\label{tab:params}
+\centering
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Model (local, Ollama) & \texttt{llama3.2:3b} \\
+Decoding & temperature 0, seed 42 \\
+Output format & JSON with one key \texttt{label} \\
+Emails & 400 (200 phishing, 200 legitimate) \\
+Max.\ email length & 2000 characters \\
+Warm-up & 3 requests per condition \\
+Basic prompt $p_{\mathrm{basic}}$ & ``classify as phishing or legitimate'' \\
+Structured prompt $p_{\mathrm{struct}}$ & basic + cue list (sender, links, \\
+ & credential/payment requests, urgency) \\
+System prompt & untrusted-data warning \\
+Prompting regime & zero-shot, stateless requests \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Paired benchmark procedure (pseudocode).}\label{tab:alg}
+\centering
+\small
+\begin{tabular}{@{}rl@{}}
+\toprule
+1 & Load sample $D=\{(x_i,y_i)\}_{i=1}^{400}$ and configuration \\
+2 & Record software state (versions, model digest, SHA-256 of $D$) \\
+3 & Send 3 warm-up requests per prompt (phase = warm-up) \\
+4 & \textbf{for} $i=1,\dots,400$ \textbf{do} \\
+5 & \quad order $\leftarrow$ (basic, struct) if $i$ odd, else reversed \\
+6 & \quad \textbf{for} $p$ in order \textbf{do} \\
+7 & \quad\quad $t_0\leftarrow$ clock; $r\leftarrow M(s,p\oplus x_i)$; $\Delta t\leftarrow$ clock$-t_0$ \\
+8 & \quad\quad append $(p,i,y_i,g(r),r,\Delta t,|x_i|)$ to the log, flush to disk \\
+9 & Drop warm-up records; compute Eqs.~\eqref{eq:rates}--\eqref{eq:mcnemar} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Discussion}\label{sec:results}
+\subsection{Setup}
+All 800 evaluation requests ran on one Apple-silicon laptop (Ollama 0.40.3; the model digest and dataset SHA-256 are stored with the logs); the run was resumed once after an interruption. No answer was invalid. As a baseline we use the basic prompt, the simplest realistic configuration.
+
+\subsection{Classification quality}
+Table~\ref{tab:res} and Fig.~\ref{fig:res}(a) summarise the results. The structured prompt detected fewer phishing emails (recall 0.530 vs.\ 0.660). Of the 200 phishing emails, 29 were detected only by the basic prompt and 3 only by the structured prompt ($p=2.6\times10^{-6}$, Bonferroni $7.7\times10^{-6}$). Accuracy also decreased (30 vs.\ 11 discordant emails; Bonferroni $p=0.013$). The false-positive rate was lower (0.015 vs.\ 0.050; 8 vs.\ 1 discordant emails), but with Bonferroni $p=0.117$ this difference is not significant; Holm's procedure would give $p=0.039$, so we regard it as suggestive only. The confusion counts in Table~\ref{tab:conf} show the trade-off: the structured prompt produced 94 missed phishing emails instead of 68, but only 3 false alarms instead of 10, which raises precision from 0.930 to 0.972 (a descriptive figure, without an interval).
+
+\begin{table}[t]
+\caption{Results on 400 paired emails (95\% Wilson CI in brackets; $b/c$: emails correct only under basic / only under structured; $p_B$: Bonferroni-adjusted exact McNemar).}\label{tab:res}
+\centering
+\small
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Metric & Basic & Structured & $b/c$ & $p_B$ \\
+\midrule
+Recall & 0.660 [.592, .722] & 0.530 [.461, .598] & 29/3 & $<$.001 \\
+Accuracy & 0.805 [.763, .841] & 0.758 [.713, .797] & 30/11 & .013 \\
+FPR & 0.050 [.027, .090] & 0.015 [.005, .043] & 8/1 & .117 \\
+Median latency (s) & 1.11 [1.03, 1.26] & 1.16 [1.07, 1.33] & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Confusion counts and precision (200 phishing, 200 legitimate emails per prompt).}\label{tab:conf}
+\centering
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Prompt & TP & FN & FP & TN & Precision \\
+\midrule
+Basic & 132 & 68 & 10 & 190 & 0.930 \\
+Structured & 106 & 94 & 3 & 197 & 0.972 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/results.pdf}
+\caption{(a) Accuracy, recall and false-positive rate with Wilson 95\% CIs. (b) Median latency versus email length (bootstrap 95\% CIs).}\label{fig:res}
+\end{figure}
+
+\subsection{Latency and interpretation}
+Table~\ref{tab:lat} reports the latency distribution after discarding warm-up requests.
+
+\begin{table}[t]
+\caption{Request latency in ms ($n=400$ per prompt).}\label{tab:lat}
+\centering
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Prompt & Median & p25--p75 & p95 & p99 & Mean $\pm$ SD \\
+\midrule
+Basic & 1109 & 715--1887 & 2909 & 3815 & 1376 $\pm$ 891 \\
+Structured & 1163 & 749--1886 & 2954 & 3628 & 1420 $\pm$ 924 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Median latency was 1.11\,s (basic) and 1.16\,s (structured), with overlapping intervals (Tables~\ref{tab:res} and~\ref{tab:lat}); latency grew with email length for both prompts (Fig.~\ref{fig:res}(b)), so the longer prompt added no clear cost. The pattern, fewer false alarms but many more missed phishing emails, suggests that the cue checklist made the small model more conservative: ``no single cue proves phishing'' may be read as a reason to answer \emph{legitimate}. This is a hypothesis about mechanism, not something our design tests. Related work reports that gains from prompt additions are model- and task-dependent~\cite{zhao2021,lu2022}; our result is consistent with that view and cautions against assuming that more explicit instructions help a 3B-parameter model. Heiding et al.\ evaluate larger models~\cite{heiding2024}, so direct numerical comparison is not appropriate.
+
+\emph{Practical implication.} In a mail filter, a missed phishing email is usually costlier than a false alarm that a user can review. If that asymmetry holds, then the structured prompt as written is the weaker choice for this model: it removes 7 false alarms per 200 legitimate emails (Table~\ref{tab:conf}) but misses 26 more phishing emails per 200. A deployment would have to weigh these costs explicitly, for example with a decision-cost model, rather than rely on accuracy alone. Because accuracy hides this asymmetry, we recommend reporting recall and FPR separately, with paired tests, whenever two prompts are compared.
+
+\section{Limitations and Conclusion}\label{sec:concl}
+\textbf{Internal validity.} Both prompts are one wording each; other phrasings of the ``structured'' idea may behave differently~\cite{lu2022}. Decoding was deterministic, so we did not measure run-to-run variance. The labels come from a public dataset whose ``phishing'' class resembles spam in places, and texts were truncated to 2000 characters. Latency was measured on a single machine and the run was resumed once. \textbf{External validity.} One 3B model, one dataset sample, English text, and zero-shot prompting only; results may not transfer to larger models, few-shot or reasoning prompts~\cite{wei2022,kojima2022}, or other phishing types. No non-LLM baseline was included.
+
+Table~\ref{tab:threats} lists the main threats and the corresponding design response.
+
+\begin{table}[t]
+\caption{Threats to validity and mitigations.}\label{tab:threats}
+\centering
+\small
+\begin{tabular}{@{}p{0.38\columnwidth}p{0.55\columnwidth}@{}}
+\toprule
+Threat & Mitigation / status \\
+\midrule
+Model-loading latency & warm-up requests discarded \\
+Order and drift effects & interleaved, alternating order \\
+Random generation & temperature 0, seed 42 \\
+Unclear software state & versions, digest, hash logged \\
+Ambiguous labels & conflicting texts removed (none found) \\
+One model, one dataset & stated; no generalisation claimed \\
+Single run, no variance & \emph{open}: repeated runs needed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Reproducibility.} The repository contains the configuration, the sampled emails, the raw log with all 800 evaluation and 6 warm-up records, the processing code, and unit tests that run against a fake local server and therefore need neither a model nor a network connection. Rerunning the benchmark on other hardware should reproduce the classifications only if the same Ollama version and model digest are used (Section~\ref{sec:data} describes the sample), whereas latencies will differ.
+
+\textbf{Summary of the research question.} The null hypothesis states that the two prompts yield equal results. Within our experimental envelope it is rejected for recall and accuracy (Bonferroni-adjusted $p<0.05$, Table~\ref{tab:res}) but not for the false-positive rate. The direction of the effect, however, is opposite to the one that motivated the structured design.
+
+\textbf{Conclusion.} For the research question, the data suggest that prompt design matters: for \texttt{llama3.2:3b} the structured prompt reduced recall and accuracy and lowered false positives, the latter not significantly after correction. Future work will test several models, multiple phrasings, few-shot and chain-of-thought variants, and a classical text-classification baseline, and will evaluate robustness to injected instructions~\cite{greshake2023}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
