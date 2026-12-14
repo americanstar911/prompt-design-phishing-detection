@@ -24,6 +24,8 @@ STEPS = [
     ("Report figures (reports/figures/)", ["src/visualize.py", "--raw", RAW]),
     ("Paper figure (task4/figs/results.pdf)", ["task4/make_fig.py"]),
     ("Ablation and rerun check (data/raw/ablation_run.jsonl)", ["src/analyze_ablation.py"]),
+    ("Second model qwen2.5:3b (data/raw/qwen_run.jsonl)", ["src/analyze_ablation.py", "--raw", "data/raw/qwen_run.jsonl", "--prefix", "qwen", "--no-rerun-check"]),
+    ("TF-IDF baseline (data/processed/baseline_tfidf_predictions.csv)", ["src/baseline_tfidf.py", "evaluate"]),
 ]
 
 
