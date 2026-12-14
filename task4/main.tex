@@ -222,7 +222,7 @@ Single run, no variance & \emph{open}: repeated runs needed \\
 \end{tabular}
 \end{table}
 
-\textbf{Reproducibility.} The repository contains the configuration, the sampled emails, the raw log with all 800 evaluation and 6 warm-up records, the processing code, and unit tests that run against a fake local server and therefore need neither a model nor a network connection. Rerunning the benchmark on other hardware should reproduce the classifications only if the same Ollama version and model digest are used (Section~\ref{sec:data} describes the sample), whereas latencies will differ.
+\textbf{Data and code availability.} The public repository\footnote{\url{https://github.com/americanstar911/prompt-design-phishing-detection}} contains the configuration, the sampled emails, the raw log with all 800 evaluation and 6 warm-up records, the processing code, and unit tests that run against a fake local server and therefore need neither a model nor a network connection. One command, \texttt{python reproduce.py}, recomputes every value in Tables~\ref{tab:res}--\ref{tab:lat} and redraws Fig.~\ref{fig:res} from the raw log. Rerunning the benchmark on other hardware should reproduce the classifications only if the same Ollama version and model digest are used (Section~\ref{sec:data} describes the sample), whereas latencies will differ.
 
 \textbf{Summary of the research question.} The null hypothesis states that the two prompts yield equal results. Within our experimental envelope it is rejected for recall and accuracy (Bonferroni-adjusted $p<0.05$, Table~\ref{tab:res}) but not for the false-positive rate. The direction of the effect, however, is opposite to the one that motivated the structured design.
 
