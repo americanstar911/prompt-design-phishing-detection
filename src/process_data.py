@@ -145,7 +145,8 @@ def paired_tests(evaluation: pd.DataFrame, baseline: str = BASELINE, other: str 
     specs = {
         "accuracy": (truth.index == truth.index, lambda pred: pred == truth),
         "phishing_detection_rate": (truth == "phishing", lambda pred: pred == "phishing"),
-        "false_positive_rate": (truth == "legitimate", lambda pred: pred == "phishing"),
+        # For FPR "correct" means not flagged, so b/c match the paper (Table III).
+        "false_positive_rate": (truth == "legitimate", lambda pred: pred != "phishing"),
     }
     rows = []
     for metric, (mask, indicator) in specs.items():
