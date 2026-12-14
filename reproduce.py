@@ -23,6 +23,7 @@ STEPS = [
     ("Metrics, confidence intervals, McNemar tests", ["src/process_data.py", "--raw", RAW, "--out", "data/processed", "--update-readme"]),
     ("Report figures (reports/figures/)", ["src/visualize.py", "--raw", RAW]),
     ("Paper figure (task4/figs/results.pdf)", ["task4/make_fig.py"]),
+    ("Ablation and rerun check (data/raw/ablation_run.jsonl)", ["src/analyze_ablation.py"]),
 ]
 
 
