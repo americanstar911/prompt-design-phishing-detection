@@ -1,4 +1,4 @@
-# The Effect of Prompt Design on AI-Based Phishing Email Detection
+# Does Structure Help? Prompt Design and Phishing Email Detection with llama3.2:3b
 
 **Author:** Orazgeldy Nurdaulet  
 **Research type:** Quantitative comparative experiment  
@@ -15,17 +15,19 @@ This project compares a basic prompt and a structured prompt for classifying ema
 **Short answer:** Yes, for accuracy and phishing detection. On 400 emails from a public dataset, the more detailed structured prompt found *fewer* phishing emails than the basic prompt (see [Results & Discussion](#results--discussion)).
 
 **Paper:** [task4/main.pdf](task4/main.pdf), a four-page IEEE conference paper (LaTeX source in [task4/main.tex](task4/main.tex)).
-**Raw output logs:** [data/raw/test_run.jsonl](data/raw/test_run.jsonl) holds every model answer and its latency (800 evaluation + 6 warm-up records); [data/raw/run_metadata.json](data/raw/run_metadata.json) holds the Ollama version, model digest and dataset hash. No model weights are trained or changed: the study uses the public `llama3.2:3b` model from Ollama unchanged.
+**Raw output logs:** [data/raw/test_run.jsonl](data/raw/test_run.jsonl) holds every model answer and its latency (800 evaluation + 6 warm-up records); [data/raw/ablation_run.jsonl](data/raw/ablation_run.jsonl) holds the ablation run and rerun; [data/raw/run_metadata.json](data/raw/run_metadata.json) holds the Ollama version, model digest and dataset hash. No model weights are trained or changed: the study uses the public `llama3.2:3b` model from Ollama unchanged.
 
 ## Repository structure
 
 ```text
 configs/config.json         Smoke-test settings (8 synthetic emails) and prompt definitions
 configs/config_eval.json    Settings for the final experiment (balanced public-dataset sample)
+configs/config_ablation.json Ablation run: basic, structured and cues-only prompts on the same sample
 data/sample/emails.csv      Eight synthetic emails for a smoke test
 data/sample/emails_eval.csv Balanced evaluation sample drawn from a public dataset (created by prepare_dataset.py)
 data/external/              Downloaded public dataset (not committed)
 data/raw/test_run.jsonl     Raw benchmark log: one record per request, warm-up and evaluation
+data/raw/ablation_run.jsonl Raw log of the ablation run and rerun (1,200 evaluation + 9 warm-up records)
 data/processed/             Aggregated metrics and statistical tests (CSV)
 docs/methodology_card.md    Methodology passport card
 docs/domain_model.md        C4 domain model with metric collection points
@@ -34,6 +36,7 @@ reports/figures/            Figures as PDF (vector) and PNG (300 DPI)
 src/benchmark.py            Runs both prompt conditions, times every request, writes the raw log
 src/prepare_dataset.py      Builds the balanced, reproducible evaluation sample
 src/process_data.py         Drops warm-up, computes metrics, confidence intervals, McNemar tests
+src/analyze_ablation.py     Ablation metrics and tests (paper Table V) and the rerun label check
 src/visualize.py            Publication-ready figures
 tests/                      Unit and end-to-end tests
 reproduce.py                One command: rebuilds all tables, figures and the paper figure from the raw log
@@ -63,7 +66,7 @@ python3 -m venv .venv && source .venv/bin/activate && python -m pip install -r r
 python reproduce.py --tests
 ```
 
-It writes the tables to `data/processed/`, refreshes the results table in this README, draws the figures in `reports/figures/` and the paper figure `task4/figs/results.pdf`, and then runs the unit tests. The numbers it prints match Table III of the paper (for example recall 0.660 vs 0.530, accuracy 0.805 vs 0.758, Bonferroni-adjusted McNemar p < 0.001 and 0.013).
+It writes the tables to `data/processed/` (including `ablation_metrics.csv` and `ablation_tests.csv` for Table V), refreshes the results table in this README, draws the figures in `reports/figures/` and the paper figure `task4/figs/results.pdf`, and then runs the unit tests. The numbers it prints match Table III of the paper (for example recall 0.660 vs 0.530, accuracy 0.805 vs 0.758, Bonferroni-adjusted McNemar p < 0.001 and 0.013).
 
 ## Quickstart (smoke test)
 
@@ -156,7 +159,19 @@ We tested 400 emails (200 phishing, 200 legitimate). The more detailed "structur
 
 The false-positive rate was lower with the structured prompt (0.015 vs 0.050), but this difference could be chance (adjusted p = 0.117), so we cannot reject the null hypothesis for RQ3.
 
-What this suggests: the longer prompt made the small model more cautious. It said "phishing" less often, which removed some false alarms but let more real phishing through. This is the opposite of the common expectation that a more detailed prompt is always better. Speed was almost the same (median 1109 ms vs 1163 ms).
+What this suggests: the structured prompt made the small model more cautious. It said "phishing" less often, which removed some false alarms but let more real phishing through. This is the opposite of the common expectation that a more detailed prompt is always better. Speed was almost the same (median 1109 ms vs 1163 ms; paired bootstrap difference +9 ms).
+
+### Ablation and rerun
+
+To find which part of the structured prompt causes the drop, a third prompt, **cues-only** (the structured prompt without the sentence "Consider the cues together; no single cue proves phishing."), was run together with both original prompts on the same 400 emails (`configs/config_ablation.json`, log `data/raw/ablation_run.jsonl`). `python src/analyze_ablation.py` (also run by `reproduce.py`) gives:
+
+| Prompt | Recall | FPR | Accuracy |
+|---|---|---|---|
+| basic | 0.660 | 0.050 | 0.805 |
+| cues-only | 0.645 | 0.060 | 0.793 |
+| structured | 0.530 | 0.015 | 0.758 |
+
+Cues-only does not differ from basic (accuracy p = 0.46), but differs from structured (recall p < 0.001, FPR p = 0.004, accuracy p = 0.020). The cautionary sentence, not the cue list, causes the drop. The rerun reproduced all 400 basic and all 400 structured labels of the original run exactly.
 
 These results are for one small model (`llama3.2:3b`), one dataset sample, and emails cut to 2,000 characters. They should not be applied to other models or datasets without testing.
 
@@ -178,7 +193,7 @@ The C4 model of the benchmark system, with the metric collection points M1-M5, i
 
 - One small local model (`llama3.2:3b`) and one public dataset: results do not automatically generalize to other models, languages, or phishing types.
 - Long emails are truncated to 2,000 characters, so the model sees at most that much text.
-- Each prompt was run once per email. With temperature 0 and a fixed seed the output does not vary, so run-to-run variation cannot be measured.
+- With temperature 0 and a fixed seed the output does not vary: a full rerun reproduced all 800 labels, so run-to-run variation is zero for this setup.
 - Latency is measured on one machine and depends on its hardware; only the comparison between the two prompts, measured in interleaved order, is meaningful.
 - An `invalid` model answer on a phishing email counts as a missed phishing email. In the confidence intervals and tests an `invalid` answer on a legitimate email counts as not a false positive, and the number of `invalid` answers is reported with every result.
 - Record the Ollama version and model digest (saved automatically in `data/raw/run_metadata.json`) when reporting results.
@@ -188,5 +203,5 @@ The C4 model of the benchmark system, with the metric collection points M1-M5, i
 The code is released under the MIT License. The messages in `data/sample/emails.csv` are synthetic. `data/sample/emails_eval.csv` is a sample derived from the public dataset named above; follow that dataset's license and attribution terms when reusing it. Cite this project as:
 
 ```text
-Nurdaulet, Orazgeldy. The Effect of Prompt Design on AI-Based Phishing Email Detection. GitHub repository, 2026.
+Nurdaulet, Orazgeldy. Does Structure Help? A Prompt-Design Case Study of Phishing Email Detection with llama3.2:3b. GitHub repository, 2026.
 ```
