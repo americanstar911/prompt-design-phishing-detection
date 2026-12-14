@@ -11,6 +11,7 @@ import argparse
 import json
 import math
 import sys
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Optional
 
@@ -217,7 +218,13 @@ def latency_by_length(evaluation: pd.DataFrame, conditions: list[str], bins: int
 # ------------------------------------------------------------- reporting
 
 def pct(value: float) -> str:
-    return f"{value:.3f}"
+    """Three decimals, rounding halves up (0.7575 -> 0.758) as in the paper."""
+    return str(Decimal(repr(float(value))).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
+
+
+def format_p(value: float) -> str:
+    """p-value as reported in the paper: '< 0.001' for very small values."""
+    return "< 0.001" if value < 0.001 else pct(value)
 
 
 def build_results_table(metrics: pd.DataFrame, latency: pd.DataFrame, tests: pd.DataFrame, conditions: list[str]) -> str:
@@ -235,7 +242,7 @@ def build_results_table(metrics: pd.DataFrame, latency: pd.DataFrame, tests: pd.
             row = metrics[(metrics["condition"] == condition) & (metrics["metric"] == metric)].iloc[0]
             cells.append(f"{pct(row['value'])} [{pct(row['ci_low'])}, {pct(row['ci_high'])}]")
         p = tests[tests["metric"] == metric].iloc[0]["p_value_bonferroni"]
-        lines.append(f"| {label} | " + " | ".join(cells) + f" | {p:.3f} |")
+        lines.append(f"| {label} | " + " | ".join(cells) + f" | {format_p(p)} |")
     lines.append("")
     lines.append("| Latency per request (ms) | n | Median (p25-p75) | p95 | p99 | Mean +/- SD |")
     lines.append("|---|---|---|---|---|---|")
