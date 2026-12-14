@@ -1,0 +1,7 @@
+first,second,metric,first_only,second_only,p_value
+tfidf_lr,basic,phishing_detection_rate,67,0,1.3552527156068805e-20
+tfidf_lr,basic,false_positive_rate,10,1,0.01171875
+tfidf_lr,basic,accuracy,77,1,5.227781471335135e-22
+tfidf_lr,structured,phishing_detection_rate,93,0,2.0194839173657902e-28
+tfidf_lr,structured,false_positive_rate,3,1,0.625
+tfidf_lr,structured,accuracy,96,1,1.2369338993865465e-27

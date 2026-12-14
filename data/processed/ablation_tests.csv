@@ -1,4 +1,7 @@
 first,second,metric,first_only,second_only,p_value
+basic,structured,phishing_detection_rate,29,3,2.5560148060321808e-06
+basic,structured,false_positive_rate,1,8,0.0390625
+basic,structured,accuracy,30,11,0.00432400493446039
 cues_only,structured,phishing_detection_rate,23,0,2.384185791015625e-07
 cues_only,structured,false_positive_rate,0,9,0.00390625
 cues_only,structured,accuracy,23,9,0.020061607006937265

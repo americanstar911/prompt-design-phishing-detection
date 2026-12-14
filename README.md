@@ -23,11 +23,13 @@ This project compares a basic prompt and a structured prompt for classifying ema
 configs/config.json         Smoke-test settings (8 synthetic emails) and prompt definitions
 configs/config_eval.json    Settings for the final experiment (balanced public-dataset sample)
 configs/config_ablation.json Ablation run: basic, structured and cues-only prompts on the same sample
+configs/config_qwen.json    The same three prompts with a second model, qwen2.5:3b
 data/sample/emails.csv      Eight synthetic emails for a smoke test
 data/sample/emails_eval.csv Balanced evaluation sample drawn from a public dataset (created by prepare_dataset.py)
 data/external/              Downloaded public dataset (not committed)
 data/raw/test_run.jsonl     Raw benchmark log: one record per request, warm-up and evaluation
 data/raw/ablation_run.jsonl Raw log of the ablation run and rerun (1,200 evaluation + 9 warm-up records)
+data/raw/qwen_run.jsonl     Raw log of the qwen2.5:3b run (1,200 evaluation + 9 warm-up records)
 data/processed/             Aggregated metrics and statistical tests (CSV)
 docs/methodology_card.md    Methodology passport card
 docs/domain_model.md        C4 domain model with metric collection points
@@ -36,7 +38,8 @@ reports/figures/            Figures as PDF (vector) and PNG (300 DPI)
 src/benchmark.py            Runs both prompt conditions, times every request, writes the raw log
 src/prepare_dataset.py      Builds the balanced, reproducible evaluation sample
 src/process_data.py         Drops warm-up, computes metrics, confidence intervals, McNemar tests
-src/analyze_ablation.py     Ablation metrics and tests (paper Table V) and the rerun label check
+src/analyze_ablation.py     Ablation and second-model metrics and tests (paper Table IV), rerun label check
+src/baseline_tfidf.py       Classical TF-IDF + logistic-regression baseline (train once, evaluate from saved predictions)
 src/visualize.py            Publication-ready figures
 tests/                      Unit and end-to-end tests
 reproduce.py                One command: rebuilds all tables, figures and the paper figure from the raw log
@@ -66,7 +69,7 @@ python3 -m venv .venv && source .venv/bin/activate && python -m pip install -r r
 python reproduce.py --tests
 ```
 
-It writes the tables to `data/processed/` (including `ablation_metrics.csv` and `ablation_tests.csv` for Table V), refreshes the results table in this README, draws the figures in `reports/figures/` and the paper figure `task4/figs/results.pdf`, and then runs the unit tests. The numbers it prints match Table III of the paper (for example recall 0.660 vs 0.530, accuracy 0.805 vs 0.758, Bonferroni-adjusted McNemar p < 0.001 and 0.013).
+It writes the tables to `data/processed/` (including the ablation, qwen and baseline CSVs for Table IV), refreshes the results table in this README, draws the figures in `reports/figures/` and the paper figure `task4/figs/results.pdf`, and then runs the unit tests. The numbers it prints match Table III of the paper (for example recall 0.660 vs 0.530, accuracy 0.805 vs 0.758, Bonferroni-adjusted McNemar p < 0.001 and 0.013).
 
 ## Quickstart (smoke test)
 
@@ -173,6 +176,19 @@ To find which part of the structured prompt causes the drop, a third prompt, **c
 
 Cues-only does not differ from basic (accuracy p = 0.46), but differs from structured (recall p < 0.001, FPR p = 0.004, accuracy p = 0.020). The cautionary sentence, not the cue list, causes the drop. The rerun reproduced all 400 basic and all 400 structured labels of the original run exactly.
 
+### Second model and classical baseline
+
+The same three prompts were run with **qwen2.5:3b** (`configs/config_qwen.json`, log `data/raw/qwen_run.jsonl`). A classical **TF-IDF + logistic regression** baseline was trained once on the 17,108 cleaned dataset emails that are not in the 400-email sample (`python src/baseline_tfidf.py train --input data/external/Phishing_Email.csv`) and evaluated on the same 400 emails; its predictions are saved in `data/processed/baseline_tfidf_predictions.csv`, so `reproduce.py` re-evaluates it without the dataset.
+
+| Condition | Recall | FPR | Accuracy |
+|---|---|---|---|
+| qwen2.5:3b basic | 0.985 | 0.820 | 0.583 |
+| qwen2.5:3b cues-only | 1.000 | 0.855 | 0.573 |
+| qwen2.5:3b structured | 1.000 | 0.710 | 0.645 |
+| TF-IDF + logistic regression | 0.995 | 0.005 | 0.995 |
+
+qwen2.5:3b flags most emails as phishing. The cautionary sentence again lowers the false-positive rate (structured vs cues-only p < 0.001), and for this over-flagging model that raises accuracy (structured vs basic p < 0.001), the opposite of its effect on llama3.2:3b. The supervised baseline is far stronger on this dataset because it learns the dataset's own style.
+
 These results are for one small model (`llama3.2:3b`), one dataset sample, and emails cut to 2,000 characters. They should not be applied to other models or datasets without testing.
 
 ### Figures
@@ -191,7 +207,7 @@ The C4 model of the benchmark system, with the metric collection points M1-M5, i
 
 ### Limitations
 
-- One small local model (`llama3.2:3b`) and one public dataset: results do not automatically generalize to other models, languages, or phishing types.
+- Two small local models (`llama3.2:3b`, `qwen2.5:3b`) and one public dataset: results do not automatically generalize to other models, languages, or phishing types. The effect of the prompt differs between the two models.
 - Long emails are truncated to 2,000 characters, so the model sees at most that much text.
 - With temperature 0 and a fixed seed the output does not vary: a full rerun reproduced all 800 labels, so run-to-run variation is zero for this setup.
 - Latency is measured on one machine and depends on its hardware; only the comparison between the two prompts, measured in interleaved order, is meaningful.

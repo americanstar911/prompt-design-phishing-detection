@@ -1,0 +1,24 @@
+{
+  "train_emails": 17108,
+  "train_per_class": {
+    "legitimate": 10774,
+    "phishing": 6334
+  },
+  "test_emails": 400,
+  "train_texts_identical_to_a_test_text_after_truncation": 2,
+  "tfidf": {
+    "ngram_range": [
+      1,
+      2
+    ],
+    "min_df": 2,
+    "max_features": 50000,
+    "sublinear_tf": true
+  },
+  "logistic_regression": {
+    "C": 1.0,
+    "class_weight": "balanced",
+    "max_iter": 2000
+  },
+  "dataset_sha256": "18ef4fff1acb8986f0ab01e83ede6025420c829656af5a377560fce17e153b97"
+}

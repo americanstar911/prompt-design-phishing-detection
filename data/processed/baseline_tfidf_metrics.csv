@@ -1,0 +1,10 @@
+group,condition,metric,value,ci_low,ci_high,k,n,invalid_answers
+classification,basic,accuracy,0.805,0.7633481418022936,0.8408493586537855,322,400,0
+classification,basic,phishing_detection_rate,0.66,0.5918849552683626,0.7220845402909121,132,200,0
+classification,basic,false_positive_rate,0.05,0.02738264560076393,0.08957814813877599,10,200,0
+classification,structured,accuracy,0.7575,0.7131775779269679,0.7969235904908692,303,400,0
+classification,structured,phishing_detection_rate,0.53,0.4609168291500183,0.5979524512673458,106,200,0
+classification,structured,false_positive_rate,0.015,0.00511423779325831,0.04316572879269026,3,200,0
+classification,tfidf_lr,accuracy,0.995,0.9819550815637568,0.9986277470452896,398,400,0
+classification,tfidf_lr,phishing_detection_rate,0.995,0.9722262956021069,0.9991168312843989,199,200,0
+classification,tfidf_lr,false_positive_rate,0.005,0.0008831687156009814,0.02777370439789293,1,200,0

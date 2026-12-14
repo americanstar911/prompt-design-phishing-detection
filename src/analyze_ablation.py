@@ -6,6 +6,9 @@ and writes data/processed/ablation_metrics.csv and data/processed/ablation_tests
 It also checks that basic and structured gave the same labels as the original
 run (data/raw/test_run.jsonl), which tests run-to-run determinism.
 
+The same analysis serves the second-model run (no rerun check there):
+    python src/analyze_ablation.py --raw data/raw/qwen_run.jsonl --prefix qwen --no-rerun-check
+
 Example:
     python src/analyze_ablation.py
 """
@@ -21,7 +24,7 @@ import process_data  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONDITIONS = ["basic", "structured", "cues_only"]
-COMPARISONS = [("cues_only", "structured"), ("basic", "cues_only")]
+COMPARISONS = [("basic", "structured"), ("cues_only", "structured"), ("basic", "cues_only")]
 
 
 def evaluation_records(path: Path) -> pd.DataFrame:
@@ -41,15 +44,16 @@ def main() -> int:
     parser.add_argument("--raw", default="data/raw/ablation_run.jsonl")
     parser.add_argument("--original", default="data/raw/test_run.jsonl")
     parser.add_argument("--out", default="data/processed")
+    parser.add_argument("--prefix", default="ablation", help="Prefix of the output CSV files")
+    parser.add_argument("--no-rerun-check", action="store_true", help="Skip the comparison with the original run")
     args = parser.parse_args()
 
     ablation = evaluation_records(PROJECT_ROOT / args.raw)
-    original = evaluation_records(PROJECT_ROOT / args.original)
     out_dir = PROJECT_ROOT / args.out
     out_dir.mkdir(parents=True, exist_ok=True)
 
     metrics = process_data.classification_metrics(ablation, CONDITIONS)
-    metrics.to_csv(out_dir / "ablation_metrics.csv", index=False)
+    metrics.to_csv(out_dir / f"{args.prefix}_metrics.csv", index=False)
 
     labels = ablation[ablation["condition"] == "basic"].set_index("id")["true_label"]
     correct = correct_table(ablation)
@@ -67,9 +71,11 @@ def main() -> int:
             rows.append({"first": first, "second": second, "metric": metric,
                          "first_only": b, "second_only": c, "p_value": process_data.mcnemar_exact(b, c)})
     tests = pd.DataFrame(rows)
-    tests.to_csv(out_dir / "ablation_tests.csv", index=False)
+    tests.to_csv(out_dir / f"{args.prefix}_tests.csv", index=False)
 
-    for condition in ["basic", "structured"]:
+    if not args.no_rerun_check:
+        original = evaluation_records(PROJECT_ROOT / args.original)
+    for condition in ([] if args.no_rerun_check else ["basic", "structured"]):
         old = original[original["condition"] == condition].set_index("id")["predicted_label"]
         new = ablation[ablation["condition"] == condition].set_index("id")["predicted_label"]
         same = int((old == new.loc[old.index]).sum())

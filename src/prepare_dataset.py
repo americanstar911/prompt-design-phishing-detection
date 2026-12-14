@@ -44,22 +44,8 @@ def normalise_label(value) -> str:
     raise ValueError(f"Unknown label value: {value!r}")
 
 
-def build_sample(
-    frame: pd.DataFrame,
-    per_class: int,
-    seed: int,
-    max_chars: int,
-    min_chars: int,
-) -> tuple[pd.DataFrame, dict]:
-    text_col = find_column(frame.columns, TEXT_COLUMNS, "email text")
-    label_col = find_column(frame.columns, LABEL_COLUMNS, "label")
-
-    stats: dict = {"rows_in_file": int(len(frame)), "text_column": str(text_col), "label_column": str(label_col)}
-    known = PHISHING_VALUES | LEGITIMATE_VALUES
-    unknown = sorted(str(v) for v in frame[label_col].dropna().unique() if str(v).strip().lower() not in known)
-    if unknown:
-        raise ValueError(f"Unknown label values in file: {unknown}. Update PHISHING_VALUES / LEGITIMATE_VALUES.")
-
+def clean_emails(frame: pd.DataFrame, text_col: str, label_col: str, min_chars: int, stats: dict) -> pd.DataFrame:
+    """Normalise labels, drop empty, short, conflicting-label and duplicate texts. Fills stats with counts."""
     data = pd.DataFrame({"label": frame[label_col].map(normalise_label), "email_text": frame[text_col]})
     data = data.dropna(subset=["email_text"])
     data["email_text"] = data["email_text"].astype(str).str.replace("\x00", "", regex=False).str.strip()
@@ -76,6 +62,26 @@ def build_sample(
 
     data = data.drop_duplicates(subset=["email_text"], keep="first")
     stats["after_deduplication"] = int(len(data))
+    return data
+
+
+def build_sample(
+    frame: pd.DataFrame,
+    per_class: int,
+    seed: int,
+    max_chars: int,
+    min_chars: int,
+) -> tuple[pd.DataFrame, dict]:
+    text_col = find_column(frame.columns, TEXT_COLUMNS, "email text")
+    label_col = find_column(frame.columns, LABEL_COLUMNS, "label")
+
+    stats: dict = {"rows_in_file": int(len(frame)), "text_column": str(text_col), "label_column": str(label_col)}
+    known = PHISHING_VALUES | LEGITIMATE_VALUES
+    unknown = sorted(str(v) for v in frame[label_col].dropna().unique() if str(v).strip().lower() not in known)
+    if unknown:
+        raise ValueError(f"Unknown label values in file: {unknown}. Update PHISHING_VALUES / LEGITIMATE_VALUES.")
+
+    data = clean_emails(frame, text_col, label_col, min_chars, stats)
 
     available = data["label"].value_counts().to_dict()
     stats["available_per_class"] = {k: int(v) for k, v in available.items()}
