@@ -182,7 +182,6 @@ def run(config_path: Path, resume: bool = False) -> tuple[Path, Path]:
             raw_file.write(json.dumps(record, ensure_ascii=False) + "\n")
             raw_file.flush()
 
-        # Warm-up: the first requests include model loading and are stored separately.
         if warmup_requests and not (resume and done):
             for index in range(warmup_requests):
                 row = rows[index % len(rows)]
@@ -200,8 +199,7 @@ def run(config_path: Path, resume: bool = False) -> tuple[Path, Path]:
                         "timestamp_utc": utc_now(),
                     })
 
-        # Evaluation: conditions are interleaved per email, and their order alternates
-        # from email to email, so slow drift in speed does not favor one prompt.
+
         completed = len(done)
         for index, row in enumerate(rows):
             order = conditions if index % 2 == 0 else conditions[::-1]
