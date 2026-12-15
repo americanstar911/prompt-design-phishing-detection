@@ -79,6 +79,13 @@ It writes the tables to `data/processed/` (including the ablation, qwen and base
 ollama pull llama3.2:3b
 ```
 
+**Model weights.** No weights were trained or changed; both models are public Ollama models used as-is. The exact versions are pinned by digest in the run metadata:
+
+| Model | Page | Pull command | Digest (in `data/raw/`) |
+|---|---|---|---|
+| llama3.2:3b (main study) | [ollama.com/library/llama3.2:3b](https://ollama.com/library/llama3.2:3b) | `ollama pull llama3.2:3b` | `a80c4f17acd5…` (`run_metadata.json`) |
+| qwen2.5:3b (second model) | [ollama.com/library/qwen2.5:3b](https://ollama.com/library/qwen2.5:3b) | `ollama pull qwen2.5:3b` | `357c53fb659c…` (`qwen_metadata.json`) |
+
 2. In the repository folder, create and activate a Python environment and install the pinned dependencies:
 
 ```bash
